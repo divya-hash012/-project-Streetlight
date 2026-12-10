@@ -1,0 +1,6 @@
+{
+  "name": "Smart Streetlight",
+  "description": "Smart Streetlight Fault Reporting and Management System for citizens and municipal administrators.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

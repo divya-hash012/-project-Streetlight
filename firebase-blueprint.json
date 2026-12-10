@@ -1,0 +1,351 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered citizen profile linked to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Citizen display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Citizen email address."
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "description": "Citizen mobile contact number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "email", "mobile", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized municipal lighting administrator entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Administrator Firebase Auth UID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Administrator display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Administrator email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "email", "createdAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Streetlight fault complaint submitted by an authenticated citizen.",
+      "type": "object",
+      "properties": {
+        "complaintId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique human-readable complaint tracking ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator Firebase Auth UID."
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Creator display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Creator email address."
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "description": "Reporter contact mobile number."
+        },
+        "poleNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Streetlight pole identifier."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Street or landmark location description."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60,
+          "enum": [
+            "Streetlight not working",
+            "Streetlight flickering",
+            "Damaged streetlight pole",
+            "Dim streetlight",
+            "Electrical wiring problem",
+            "Other"
+          ],
+          "description": "Fault category."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1500,
+          "description": "Fault details provided by citizen."
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "Whether an attachment photo document exists."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional GPS latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional GPS longitude."
+        },
+        "priority": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "enum": ["HIGH", "MEDIUM", "STANDARD"],
+          "description": "Smart triage priority level."
+        },
+        "slaHours": {
+          "type": "number",
+          "description": "Target SLA hours (12, 24, or 48)."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "enum": ["PENDING", "IN PROGRESS", "RESOLVED"],
+          "description": "Complaint workflow status."
+        },
+        "adminRemarks": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Municipal technician or administrator remarks."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "complaintId",
+        "userId",
+        "userName",
+        "email",
+        "mobile",
+        "poleNumber",
+        "location",
+        "category",
+        "description",
+        "hasPhoto",
+        "priority",
+        "slaHours",
+        "status",
+        "adminRemarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ComplaintAttachment": {
+      "title": "ComplaintAttachment",
+      "description": "Compressed fault photograph stored separately from list-queried complaint documents.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Uploader Firebase Auth UID."
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 450000,
+          "description": "Optimized JPEG/PNG/WebP data URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["userId", "dataUrl", "createdAt"]
+    },
+    "PublicStats": {
+      "title": "PublicStats",
+      "description": "Publicly readable aggregate streetlight repair counters without any PII.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number",
+          "description": "Total complaints submitted."
+        },
+        "pending": {
+          "type": "number",
+          "description": "Pending complaints."
+        },
+        "inProgress": {
+          "type": "number",
+          "description": "In-progress complaints."
+        },
+        "resolved": {
+          "type": "number",
+          "description": "Resolved complaints."
+        },
+        "totalResolutionHours": {
+          "type": "number",
+          "description": "Cumulative resolution hours for resolved complaints."
+        },
+        "resolvedCount": {
+          "type": "number",
+          "description": "Resolved complaints counted toward average resolution time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "total",
+        "pending",
+        "inProgress",
+        "resolved",
+        "totalResolutionHours",
+        "resolvedCount",
+        "updatedAt"
+      ]
+    },
+    "PoleStatusSummary": {
+      "title": "PoleStatusSummary",
+      "description": "Non-PII active report indicator per normalized pole identifier for duplicate detection.",
+      "type": "object",
+      "properties": {
+        "poleNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Normalized uppercase streetlight pole number."
+        },
+        "activeCount": {
+          "type": "number",
+          "description": "Number of open complaints for this pole."
+        },
+        "latestComplaintId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Latest complaint ID reported on this pole."
+        },
+        "latestStatus": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "enum": ["PENDING", "IN PROGRESS", "RESOLVED"],
+          "description": "Latest status reported on this pole."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["poleNumber", "activeCount", "latestComplaintId", "latestStatus", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private citizen user profiles keyed by Auth UID."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Authorized municipal administrators keyed by Auth UID."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "All citizen streetlight fault complaints."
+    },
+    "/complaints/{complaintId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ComplaintAttachment" },
+      "description": "Optional compressed fault photo evidence per complaint."
+    },
+    "/publicStats/{statId}": {
+      "schema": { "$ref": "#/entities/PublicStats" },
+      "description": "Aggregate non-PII public KPI summary document."
+    },
+    "/poleIndex/{poleKey}": {
+      "schema": { "$ref": "#/entities/PoleStatusSummary" },
+      "description": "Aggregate non-PII duplicate pole status indicator."
+    }
+  }
+}
