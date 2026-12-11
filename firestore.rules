@@ -136,6 +136,78 @@ service cloud.firestore {
         && data.latestStatus is string && data.latestStatus in ['PENDING', 'IN PROGRESS', 'RESOLVED'];
     }
 
+    function isValidNotification(data, ntfId) {
+      return data.keys().hasAll([
+          'notificationId', 'userId', 'complaintId', 'poleNumber', 'location',
+          'deletionStatus', 'deletionReason', 'message', 'resubmitInstructions',
+          'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'notificationId', 'userId', 'complaintId', 'poleNumber', 'location',
+          'deletionStatus', 'deletionReason', 'message', 'resubmitInstructions',
+          'isRead', 'createdAt'
+        ])
+        && isValidId(data.notificationId)
+        && data.notificationId == ntfId
+        && data.notificationId.size() >= 3 && data.notificationId.size() <= 64
+        && isValidId(data.userId)
+        && isValidId(data.complaintId)
+        && data.complaintId.size() >= 3 && data.complaintId.size() <= 40
+        && data.poleNumber is string && data.poleNumber.size() >= 1 && data.poleNumber.size() <= 40
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 200
+        && data.deletionStatus is string && data.deletionStatus == 'DELETED'
+        && data.deletionReason is string && data.deletionReason.size() <= 500
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 600
+        && data.resubmitInstructions is string && data.resubmitInstructions.size() >= 10 && data.resubmitInstructions.size() <= 400
+        && data.isRead is bool;
+    }
+
+    function isValidDeletionHistory(data, histId) {
+      return data.keys().hasAll([
+          'historyId', 'complaintId', 'userId', 'userName', 'email', 'mobile',
+          'poleNumber', 'location', 'category', 'description', 'priority',
+          'previousStatus', 'deletionReason', 'deletedBy', 'deletedAt'
+        ])
+        && data.keys().hasOnly([
+          'historyId', 'complaintId', 'userId', 'userName', 'email', 'mobile',
+          'poleNumber', 'location', 'category', 'description', 'priority',
+          'previousStatus', 'deletionReason', 'deletedBy', 'deletedAt'
+        ])
+        && isValidId(data.historyId)
+        && data.historyId == histId
+        && data.historyId.size() >= 3 && data.historyId.size() <= 64
+        && isValidId(data.complaintId)
+        && data.complaintId.size() >= 3 && data.complaintId.size() <= 40
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.mobile is string && data.mobile.size() <= 20
+        && data.poleNumber is string && data.poleNumber.size() >= 1 && data.poleNumber.size() <= 40
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 200
+        && data.category is string && data.category in [
+          'Streetlight not working',
+          'Streetlight flickering',
+          'Damaged streetlight pole',
+          'Dim streetlight',
+          'Electrical wiring problem',
+          'Other'
+        ]
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.priority is string && data.priority in ['HIGH', 'MEDIUM', 'STANDARD']
+        && data.previousStatus is string && data.previousStatus in ['PENDING', 'IN PROGRESS', 'RESOLVED']
+        && data.deletionReason is string && data.deletionReason.size() <= 500
+        && data.deletedBy is string && data.deletedBy.size() >= 3 && data.deletedBy.size() <= 160;
+    }
+
+    function isValidDeletedComplaintMarker(data, cmpId) {
+      return data.keys().hasAll(['complaintId', 'status', 'deletedAt'])
+        && data.keys().hasOnly(['complaintId', 'status', 'deletedAt'])
+        && isValidId(data.complaintId)
+        && data.complaintId == cmpId
+        && data.complaintId.size() >= 3 && data.complaintId.size() <= 40
+        && data.status is string && data.status == 'DELETED';
+    }
+
     // Citizen User Profiles (strict PII isolation)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -291,6 +363,72 @@ service cloud.firestore {
           )
         );
       allow delete: if isSignedIn() && isValidId(poleKey) && isAdmin();
+    }
+
+    // Citizen Deletion Notifications (strict recipient isolation)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn()
+        && isValidId(notificationId)
+        && (isAdmin() || existing().userId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isAdmin()
+        && isValidNotification(incoming(), notificationId)
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && (isOwner(existing().userId) || isAdmin())
+        && incoming().notificationId == existing().notificationId
+        && incoming().userId == existing().userId
+        && incoming().complaintId == existing().complaintId
+        && incoming().poleNumber == existing().poleNumber
+        && incoming().location == existing().location
+        && incoming().deletionStatus == existing().deletionStatus
+        && incoming().deletionReason == existing().deletionReason
+        && incoming().message == existing().message
+        && incoming().resubmitInstructions == existing().resubmitInstructions
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+
+      allow delete: if false;
+    }
+
+    // Admin Complaint Deletion Audit History
+    match /deletionHistory/{historyId} {
+      allow get: if isSignedIn()
+        && isValidId(historyId)
+        && isAdmin();
+
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(historyId)
+        && isAdmin()
+        && isValidDeletionHistory(incoming(), historyId)
+        && incoming().deletedAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Zero-PII Deleted Complaint Exact-ID Lookup Marker
+    match /deletedComplaints/{complaintId} {
+      allow get: if isSignedIn() && isValidId(complaintId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(complaintId)
+        && isAdmin()
+        && isValidDeletedComplaintMarker(incoming(), complaintId)
+        && incoming().deletedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

@@ -1,5 +1,8 @@
 import {
   ArrowRight,
+  Bell,
+  Check,
+  CheckCheck,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -9,10 +12,16 @@ import {
   Lock,
   PlusCircle,
   Search,
+  Trash2,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { AuthUser, ComplaintRecord, StatsSummary } from '../shared/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  AuthUser,
+  ComplaintRecord,
+  NotificationRecord,
+  StatsSummary,
+} from '../shared/types';
 import type { AppRoute } from '../components/Navbar';
 import { PriorityIndicator, StatusIndicator } from '../components/StatusBadge';
 import { api, getAuthErrorCode } from '../lib/api';
@@ -43,6 +52,16 @@ export function UserDashboardPage({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifLoading, setNotifLoading] = useState(true);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [notifFilter, setNotifFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [markingId, setMarkingId] = useState<string | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+  const notificationsRef = useRef<HTMLElement | null>(null);
 
   const [showSecurityPanel, setShowSecurityPanel] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -79,6 +98,78 @@ export function UserDashboardPage({
     };
   }, [statusFilter]);
 
+  const loadNotifications = useCallback(async (autoExpandUnread = false) => {
+    setNotifLoading(true);
+    setNotifError(null);
+    try {
+      const res = await api.getMyNotifications();
+      setNotifications(res.notifications);
+      setUnreadCount(res.unreadCount);
+      if (autoExpandUnread && res.unreadCount > 0) {
+        setShowNotifications(true);
+      }
+    } catch (err) {
+      setNotifError(err instanceof Error ? err.message : 'Unable to load notifications.');
+    } finally {
+      setNotifLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications(true);
+  }, [loadNotifications]);
+
+  const handleBellClick = () => {
+    setShowNotifications((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => {
+          notificationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 40);
+      }
+      return next;
+    });
+  };
+
+  const handleMarkAsRead = async (notificationId: string) => {
+    setMarkingId(notificationId);
+    setNotifError(null);
+    try {
+      await api.markNotificationRead(notificationId);
+      setNotifications((prev) =>
+        prev.map((n) => (n.notificationId === notificationId ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      setNotifError(err instanceof Error ? err.message : 'Unable to mark notification as read.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.notificationId);
+    if (unreadIds.length === 0) return;
+
+    setMarkingAll(true);
+    setNotifError(null);
+    try {
+      await api.markAllNotificationsRead(unreadIds);
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      setNotifError(err instanceof Error ? err.message : 'Unable to mark all notifications as read.');
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const filteredNotifications = notifications.filter((n) => {
+    if (notifFilter === 'UNREAD') return !n.isRead;
+    if (notifFilter === 'READ') return n.isRead;
+    return true;
+  });
+
   return (
     <div className="min-h-[calc(100vh-14rem)] bg-slate-50 py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-8">
@@ -97,7 +188,7 @@ export function UserDashboardPage({
           </div>
         )}
 
-        {/* Personalized Header */}
+        {/* Personalized Header with Notification Bell */}
         <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-violet-950 text-white rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2">
             <p className="text-xs font-medium text-violet-300">Citizen Dashboard</p>
@@ -116,6 +207,25 @@ export function UserDashboardPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleBellClick}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showNotifications
+                  ? 'bg-white text-indigo-950 border-white'
+                  : 'text-white bg-white/10 hover:bg-white/20 border-white/25'
+              }`}
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              <span>Notifications</span>
+              {unreadCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[11px] font-bold bg-violet-500 text-white rounded-md tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => onNavigate('register-complaint')}
@@ -148,6 +258,183 @@ export function UserDashboardPage({
             </button>
           </div>
         </div>
+
+        {/* Citizen Deletion Notifications Panel */}
+        {showNotifications && (
+          <section
+            ref={notificationsRef}
+            aria-label="Citizen notifications"
+            className="bg-white border border-slate-200 rounded-2xl overflow-hidden"
+          >
+            <div className="px-6 py-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-200 flex items-center justify-center shrink-0">
+                  <Bell className="h-4 w-4 text-violet-700" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Notifications ({notifications.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Alerts regarding complaints submitted under your account.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(['ALL', 'UNREAD', 'READ'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setNotifFilter(tab)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        notifFilter === tab
+                          ? 'bg-white text-blue-800 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab === 'ALL'
+                        ? `All (${notifications.length})`
+                        : tab === 'UNREAD'
+                          ? `Unread (${unreadCount})`
+                          : `Read (${notifications.length - unreadCount})`}
+                    </button>
+                  ))}
+                </div>
+
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={markingAll}
+                    onClick={handleMarkAllRead}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-violet-800 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{markingAll ? 'Updating...' : 'Mark All Read'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowNotifications(false)}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Hide
+                </button>
+              </div>
+            </div>
+
+            {notifError && (
+              <div
+                role="alert"
+                className="px-6 py-3 text-xs font-medium text-red-800 bg-red-50 border-b border-red-200"
+              >
+                {notifError}
+              </div>
+            )}
+
+            {notifLoading ? (
+              <div className="p-6 space-y-3">
+                {[1, 2].map((n) => (
+                  <div key={n} className="h-16 bg-slate-100 rounded-lg animate-pulse" />
+                ))}
+              </div>
+            ) : filteredNotifications.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <p className="text-base font-semibold text-slate-900">No notifications to show</p>
+                <p className="text-xs text-slate-500">
+                  {notifFilter === 'ALL'
+                    ? 'You will be notified here if an administrator deletes any of your submitted complaints.'
+                    : `No ${notifFilter.toLowerCase()} notifications right now.`}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {filteredNotifications.map((item) => (
+                  <article
+                    key={item.notificationId}
+                    className={`p-5 sm:p-6 transition-colors ${
+                      item.isRead ? 'bg-white' : 'bg-violet-50/50'
+                    }`}
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                      <div className="space-y-2.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={`px-2 py-0.5 font-semibold rounded border ${
+                              item.isRead
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : 'bg-violet-600 text-white border-violet-600'
+                            }`}
+                          >
+                            {item.isRead ? 'READ' : 'UNREAD'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 font-semibold bg-red-50 text-red-700 border border-red-200 rounded">
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            <span>Status: {item.deletionStatus}</span>
+                          </span>
+                          <span className="font-mono font-semibold text-blue-800">
+                            {item.complaintId}
+                          </span>
+                          <span className="text-slate-400" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="font-mono text-slate-600">
+                            Pole {item.poleNumber}
+                          </span>
+                          <span className="text-slate-400" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="font-mono text-slate-500">
+                            {new Date(item.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <p className="text-sm font-medium text-slate-900">{item.message}</p>
+
+                        {item.deletionReason && (
+                          <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                            <strong className="text-slate-900">Reason for deletion:</strong>{' '}
+                            {item.deletionReason}
+                          </p>
+                        )}
+
+                        <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                          {item.resubmitInstructions}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap lg:flex-col items-center lg:items-end gap-2 shrink-0">
+                        {!item.isRead && (
+                          <button
+                            type="button"
+                            disabled={markingId === item.notificationId}
+                            onClick={() => handleMarkAsRead(item.notificationId)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {markingId === item.notificationId ? 'Saving...' : 'Mark as Read'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('register-complaint')}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Submit New Complaint</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {showSecurityPanel && (
           <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">

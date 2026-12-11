@@ -72,3 +72,40 @@ export interface AdminBootstrapStatus {
   envManaged: boolean;
   suggestedEmail: string;
 }
+
+export interface NotificationRecord {
+  id: string;
+  notificationId: string;
+  userId: string;
+  complaintId: string;
+  poleNumber: string;
+  location: string;
+  deletionStatus: 'DELETED';
+  deletionReason: string;
+  message: string;
+  resubmitInstructions: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface DeletionHistoryRecord {
+  id: string;
+  historyId: string;
+  complaintId: string;
+  userId: string;
+  userName: string;
+  email: string;
+  mobile: string;
+  poleNumber: string;
+  location: string;
+  category: ComplaintCategory;
+  description: string;
+  priority: ComplaintPriority;
+  previousStatus: ComplaintStatus;
+  deletionReason: string;
+  deletedBy: string;
+  deletedAt: string;
+}
+
+export type TrackComplaintLookupStatus = 'found' | 'deleted' | 'not_found';
+

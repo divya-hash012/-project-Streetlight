@@ -1,6 +1,6 @@
-import { ExternalLink, Lock, MapPin, Search } from 'lucide-react';
+import { AlertCircle, ExternalLink, Lock, MapPin, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { AuthUser, ComplaintRecord } from '../shared/types';
+import type { AuthUser, ComplaintRecord, TrackComplaintLookupStatus } from '../shared/types';
 import { ComplaintProgressTracker } from '../components/ComplaintProgressTracker';
 import type { AppRoute } from '../components/Navbar';
 import { getStatusDescription, PriorityIndicator, StatusIndicator } from '../components/StatusBadge';
@@ -21,6 +21,7 @@ export function TrackComplaintPage({
 }: TrackComplaintPageProps) {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<ComplaintRecord[]>([]);
+  const [lookupStatus, setLookupStatus] = useState<TrackComplaintLookupStatus | null>(null);
   const [myComplaints, setMyComplaints] = useState<ComplaintRecord[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -37,6 +38,7 @@ export function TrackComplaintPage({
         setMyComplaints(res.complaints);
         if (!initialQuery && res.complaints.length > 0) {
           setResults([res.complaints[0]]);
+          setLookupStatus('found');
         }
       })
       .catch(() => {
@@ -57,6 +59,7 @@ export function TrackComplaintPage({
       .trackMyComplaint(initialQuery.trim())
       .then((res) => {
         setResults(res.complaints);
+        setLookupStatus(res.lookupStatus);
         setError(null);
       })
       .catch((err) => {
@@ -104,7 +107,7 @@ export function TrackComplaintPage({
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) {
-      setError('Please enter a Complaint ID or Streetlight Pole Number.');
+      setError('Please enter your Complaint ID.');
       return;
     }
 
@@ -114,12 +117,15 @@ export function TrackComplaintPage({
     try {
       const res = await api.trackMyComplaint(trimmed);
       setResults(res.complaints);
+      setLookupStatus(res.lookupStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to look up complaint.');
     } finally {
       setLoading(false);
     }
   };
+
+  const isDeletedResult = searched && lookupStatus === 'deleted';
 
   return (
     <div className="min-h-[calc(100vh-14rem)] bg-slate-50 py-10 px-4 sm:px-6 lg:px-8">
@@ -132,8 +138,8 @@ export function TrackComplaintPage({
               Track Your Complaint
             </h1>
             <p className="text-sm text-blue-100/85 max-w-2xl">
-              Search by your unique Complaint ID (e.g., CMP-2026-0001) or Streetlight Pole Number to
-              view live progress, target SLA window, and administrator remarks.
+              Enter your unique Complaint ID (e.g., CMP-2026-0001) to view live progress, target
+              SLA window, and administrator remarks.
             </p>
           </div>
 
@@ -147,8 +153,8 @@ export function TrackComplaintPage({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter Complaint ID or Pole Number (e.g., CMP-2026-0001 or SL-402B)"
-                aria-label="Complaint ID or Pole Number"
+                placeholder="Enter Complaint ID (e.g., CMP-2026-0001)"
+                aria-label="Complaint ID"
                 className="w-full pl-10 pr-4 py-3 text-sm font-mono bg-white text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-400"
               />
             </div>
@@ -171,6 +177,7 @@ export function TrackComplaintPage({
                   onClick={() => {
                     setQuery(item.complaintId);
                     setResults([item]);
+                    setLookupStatus('found');
                     setSearched(true);
                     setError(null);
                   }}
@@ -192,21 +199,23 @@ export function TrackComplaintPage({
           </div>
         )}
 
-        {/* Status Legend */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="space-y-1">
-            <StatusIndicator status="PENDING" />
-            <p className="text-xs text-slate-600">{getStatusDescription('PENDING')}</p>
+        {/* Status Legend (hidden when displaying a deleted complaint result) */}
+        {!isDeletedResult && (
+          <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              <StatusIndicator status="PENDING" />
+              <p className="text-xs text-slate-600">{getStatusDescription('PENDING')}</p>
+            </div>
+            <div className="space-y-1">
+              <StatusIndicator status="IN PROGRESS" />
+              <p className="text-xs text-slate-600">{getStatusDescription('IN PROGRESS')}</p>
+            </div>
+            <div className="space-y-1">
+              <StatusIndicator status="RESOLVED" />
+              <p className="text-xs text-slate-600">{getStatusDescription('RESOLVED')}</p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <StatusIndicator status="IN PROGRESS" />
-            <p className="text-xs text-slate-600">{getStatusDescription('IN PROGRESS')}</p>
-          </div>
-          <div className="space-y-1">
-            <StatusIndicator status="RESOLVED" />
-            <p className="text-xs text-slate-600">{getStatusDescription('RESOLVED')}</p>
-          </div>
-        </div>
+        )}
 
         {/* Results */}
         {loading ? (
@@ -214,14 +223,47 @@ export function TrackComplaintPage({
             <div className="h-6 w-48 bg-slate-100 rounded animate-pulse" />
             <div className="h-28 bg-slate-100 rounded-xl animate-pulse" />
           </div>
+        ) : isDeletedResult ? (
+          <div
+            role="status"
+            className="bg-white border border-red-200 rounded-2xl p-10 text-center space-y-4"
+          >
+            <div className="h-12 w-12 rounded-xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center mx-auto">
+              <Trash2 className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h2 className="text-xl font-bold text-red-800">
+              This Complaint Has Been Deleted by the Administrator.
+            </h2>
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
+              Complaint details and tracking status are no longer available for this Complaint ID.
+              If the streetlight fault still exists, please submit a new complaint.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('register-complaint')}
+              className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors cursor-pointer"
+            >
+              Submit New Complaint
+            </button>
+          </div>
         ) : results.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
+          <div
+            role="status"
+            className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3"
+          >
+            {searched && (
+              <div className="h-11 w-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
+                <AlertCircle className="h-5 w-5" aria-hidden="true" />
+              </div>
+            )}
             <p className="text-lg font-semibold text-slate-900">
-              {searched ? 'No matching complaint found under your account' : 'No complaints submitted yet'}
+              {searched
+                ? 'No Matching Complaint Found. Please check your Complaint ID.'
+                : 'No complaints submitted yet'}
             </p>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
               {searched
-                ? 'Verify your Complaint ID or Pole Number. Remember that only complaints submitted from your account are visible here.'
+                ? 'Verify your Complaint ID and try again, or register a new streetlight fault report.'
                 : 'Submit your first streetlight fault report to track repair progress.'}
             </p>
             <button

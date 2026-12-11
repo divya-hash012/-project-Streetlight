@@ -320,6 +320,247 @@
         }
       },
       "required": ["poleNumber", "activeCount", "latestComplaintId", "latestStatus", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Complaint deletion notification delivered strictly to the citizen who submitted the deleted complaint.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique notification identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Recipient citizen Firebase Auth UID."
+        },
+        "complaintId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deleted complaint ID."
+        },
+        "poleNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Streetlight pole number from deleted complaint."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Location from deleted complaint."
+        },
+        "deletionStatus": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 16,
+          "enum": ["DELETED"],
+          "description": "Complaint deletion status."
+        },
+        "deletionReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional reason provided by the administrator."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600,
+          "description": "Notification message informing the citizen of deletion."
+        },
+        "resubmitInstructions": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400,
+          "description": "Instructions to submit a new complaint if the fault still exists."
+        },
+        "isRead": {
+          "type": "boolean",
+          "description": "Whether the citizen has read the notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "notificationId",
+        "userId",
+        "complaintId",
+        "poleNumber",
+        "location",
+        "deletionStatus",
+        "deletionReason",
+        "message",
+        "resubmitInstructions",
+        "isRead",
+        "createdAt"
+      ]
+    },
+    "DeletionHistory": {
+      "title": "DeletionHistory",
+      "description": "Immutable admin audit log of deleted streetlight complaints.",
+      "type": "object",
+      "properties": {
+        "historyId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique deletion history entry ID."
+        },
+        "complaintId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deleted complaint ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Original reporter Firebase Auth UID."
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Original reporter display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Original reporter email."
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "description": "Original reporter mobile."
+        },
+        "poleNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Streetlight pole identifier."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Street or landmark location."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60,
+          "enum": [
+            "Streetlight not working",
+            "Streetlight flickering",
+            "Damaged streetlight pole",
+            "Dim streetlight",
+            "Electrical wiring problem",
+            "Other"
+          ],
+          "description": "Complaint category."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500,
+          "description": "Original fault description."
+        },
+        "priority": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "enum": ["HIGH", "MEDIUM", "STANDARD"],
+          "description": "Priority at time of deletion."
+        },
+        "previousStatus": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "enum": ["PENDING", "IN PROGRESS", "RESOLVED"],
+          "description": "Complaint status prior to deletion."
+        },
+        "deletionReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional reason provided by the administrator."
+        },
+        "deletedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Administrator email who deleted the complaint."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server deletion timestamp."
+        }
+      },
+      "required": [
+        "historyId",
+        "complaintId",
+        "userId",
+        "userName",
+        "email",
+        "mobile",
+        "poleNumber",
+        "location",
+        "category",
+        "description",
+        "priority",
+        "previousStatus",
+        "deletionReason",
+        "deletedBy",
+        "deletedAt"
+      ]
+    },
+    "DeletedComplaintMarker": {
+      "title": "DeletedComplaintMarker",
+      "description": "Zero-PII lookup marker keyed by complaintId indicating a complaint was deleted by the administrator.",
+      "type": "object",
+      "properties": {
+        "complaintId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deleted complaint identifier."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 16,
+          "enum": ["DELETED"],
+          "description": "Fixed deletion status marker."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server deletion timestamp."
+        }
+      },
+      "required": ["complaintId", "status", "deletedAt"]
     }
   },
   "firestore": {
@@ -346,6 +587,18 @@
     "/poleIndex/{poleKey}": {
       "schema": { "$ref": "#/entities/PoleStatusSummary" },
       "description": "Aggregate non-PII duplicate pole status indicator."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Complaint deletion notifications scoped strictly to each recipient citizen."
+    },
+    "/deletionHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/DeletionHistory" },
+      "description": "Administrator-only audit log of deleted complaints."
+    },
+    "/deletedComplaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/DeletedComplaintMarker" },
+      "description": "Zero-PII deletion marker keyed by complaintId for exact Complaint ID lookup on the Track Complaint page."
     }
   }
 }

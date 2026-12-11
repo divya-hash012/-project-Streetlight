@@ -38,8 +38,11 @@ import {
   type ComplaintPriority,
   type ComplaintRecord,
   type ComplaintStatus,
+  type DeletionHistoryRecord,
+  type NotificationRecord,
   type PoleDuplicateInfo,
   type StatsSummary,
+  type TrackComplaintLookupStatus,
 } from '../shared/types';
 import {
   auth,
@@ -256,6 +259,50 @@ function mapFirestoreComplaint(
     adminRemarks: typeof data.adminRemarks === 'string' ? data.adminRemarks : '',
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+function mapFirestoreNotification(
+  id: string,
+  data: Record<string, unknown>
+): NotificationRecord {
+  return {
+    id,
+    notificationId: String(data.notificationId || id),
+    userId: String(data.userId || ''),
+    complaintId: String(data.complaintId || ''),
+    poleNumber: String(data.poleNumber || ''),
+    location: String(data.location || ''),
+    deletionStatus: 'DELETED',
+    deletionReason: typeof data.deletionReason === 'string' ? data.deletionReason : '',
+    message: String(data.message || ''),
+    resubmitInstructions: String(data.resubmitInstructions || ''),
+    isRead: Boolean(data.isRead),
+    createdAt: toIsoString(data.createdAt),
+  };
+}
+
+function mapFirestoreDeletionHistory(
+  id: string,
+  data: Record<string, unknown>
+): DeletionHistoryRecord {
+  return {
+    id,
+    historyId: String(data.historyId || id),
+    complaintId: String(data.complaintId || ''),
+    userId: String(data.userId || ''),
+    userName: String(data.userName || ''),
+    email: String(data.email || ''),
+    mobile: String(data.mobile || ''),
+    poleNumber: String(data.poleNumber || ''),
+    location: String(data.location || ''),
+    category: (data.category as ComplaintCategory) || 'Other',
+    description: String(data.description || ''),
+    priority: (data.priority as ComplaintPriority) || 'MEDIUM',
+    previousStatus: (data.previousStatus as ComplaintStatus) || 'PENDING',
+    deletionReason: typeof data.deletionReason === 'string' ? data.deletionReason : '',
+    deletedBy: String(data.deletedBy || BOOTSTRAPPED_ADMIN_EMAIL),
+    deletedAt: toIsoString(data.deletedAt),
   };
 }
 
@@ -1058,14 +1105,17 @@ export const api = {
     };
   },
 
-  trackMyComplaint: async (searchQuery: string): Promise<{ complaints: ComplaintRecord[] }> => {
+  trackMyComplaint: async (searchQuery: string): Promise<{
+    lookupStatus: TrackComplaintLookupStatus;
+    complaints: ComplaintRecord[];
+  }> => {
     const uid = auth.currentUser?.uid;
     if (!uid) {
       throw new Error('Authentication required.');
     }
     const qNorm = searchQuery.trim().toUpperCase();
     if (!qNorm) {
-      throw new Error('Enter a Complaint ID or Streetlight Pole Number.');
+      throw new Error('Please enter your Complaint ID.');
     }
 
     const path = 'complaints';
@@ -1087,15 +1137,49 @@ export const api = {
       )
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-    const withPhotos = await Promise.all(
-      matched.map(async (c) => {
-        if (!c.hasPhoto) return c;
-        const photo = await api.getComplaintPhoto(c.complaintId).catch(() => null);
-        return { ...c, imageUrl: photo };
-      })
-    );
+    if (matched.length > 0) {
+      const withPhotos = await Promise.all(
+        matched.map(async (c) => {
+          if (!c.hasPhoto) return c;
+          const photo = await api.getComplaintPhoto(c.complaintId).catch(() => null);
+          return { ...c, imageUrl: photo };
+        })
+      );
 
-    return { complaints: withPhotos };
+      return { lookupStatus: 'found', complaints: withPhotos };
+    }
+
+    // Check if the entered Complaint ID was deleted by the administrator
+    if (/^[A-Z0-9_-]{3,40}$/.test(qNorm)) {
+      try {
+        const deletedSnap = await getDoc(doc(db, 'deletedComplaints', qNorm));
+        if (deletedSnap.exists() && deletedSnap.data()?.status === 'DELETED') {
+          return { lookupStatus: 'deleted', complaints: [] };
+        }
+      } catch {
+        // Ignore and fall back to checking the citizen's own notifications
+      }
+
+      try {
+        const notifSnap = await getDocs(
+          query(collection(db, 'notifications'), where('userId', '==', uid), limit(100))
+        );
+        const wasDeleted = notifSnap.docs.some((d) => {
+          const data = d.data();
+          return (
+            String(data.complaintId || '').trim().toUpperCase() === qNorm &&
+            data.deletionStatus === 'DELETED'
+          );
+        });
+        if (wasDeleted) {
+          return { lookupStatus: 'deleted', complaints: [] };
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
+    return { lookupStatus: 'not_found', complaints: [] };
   },
 
   getAdminComplaints: async (params?: {
@@ -1254,7 +1338,14 @@ export const api = {
     };
   },
 
-  deleteAdminComplaint: async (complaintId: string): Promise<{ message: string }> => {
+  deleteAdminComplaint: async (
+    complaintId: string,
+    reason?: string
+  ): Promise<{
+    message: string;
+    notification: NotificationRecord;
+    historyRecord: DeletionHistoryRecord;
+  }> => {
     const path = `complaints/${complaintId}`;
     const docRef = doc(db, 'complaints', complaintId);
 
@@ -1270,18 +1361,91 @@ export const api = {
     }
 
     const existingData = existingSnap.data();
-    const poleNumber = String(existingData.poleNumber || '');
+    const targetUserId = String(existingData.userId || '').trim();
+    const poleNumber = String(existingData.poleNumber || 'UNKNOWN').trim().slice(0, 40) || 'UNKNOWN';
+    const location = String(existingData.location || 'Location not specified').trim().slice(0, 200) || 'Location not specified';
+    const cleanedReason = (reason ?? '').trim().slice(0, 500);
+    const adminEmail = (auth.currentUser?.email || BOOTSTRAPPED_ADMIN_EMAIL).trim().toLowerCase().slice(0, 160);
+
+    const suffixBytes = new Uint32Array(1);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(suffixBytes);
+    } else {
+      suffixBytes[0] = Math.floor(Math.random() * 1_000_000);
+    }
+    const suffix = `${Date.now().toString(36)}-${String(suffixBytes[0] % 10_000).padStart(4, '0')}`;
+    const notificationId = `NTF-${complaintId}-${suffix}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+    const historyId = `DEL-${complaintId}-${suffix}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+
+    const notificationMessage = cleanedReason
+      ? `Your streetlight complaint (${complaintId}) for pole ${poleNumber} at ${location} has been deleted by the administrator. Reason: ${cleanedReason}`
+      : `Your streetlight complaint (${complaintId}) for pole ${poleNumber} at ${location} has been deleted by the administrator.`;
+    const safeMessage = notificationMessage.slice(0, 600);
+    const resubmitInstructions =
+      'If this streetlight fault still exists, please submit a new complaint from the Report Fault page with updated details.';
+
+    const batch = writeBatch(db);
 
     if (existingData.hasPhoto) {
-      try {
-        await deleteDoc(doc(db, 'complaints', complaintId, 'attachments', 'photo'));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `${path}/attachments/photo`);
-      }
+      batch.delete(doc(db, 'complaints', complaintId, 'attachments', 'photo'));
     }
+    batch.delete(docRef);
+
+    const notificationRef = doc(db, 'notifications', notificationId);
+    batch.set(notificationRef, {
+      notificationId,
+      userId: targetUserId,
+      complaintId,
+      poleNumber,
+      location,
+      deletionStatus: 'DELETED',
+      deletionReason: cleanedReason,
+      message: safeMessage,
+      resubmitInstructions,
+      isRead: false,
+      createdAt: serverTimestamp(),
+    });
+
+    const historyRef = doc(db, 'deletionHistory', historyId);
+    const safeCategory = COMPLAINT_CATEGORIES.includes(existingData.category as ComplaintCategory)
+      ? (existingData.category as ComplaintCategory)
+      : 'Other';
+    const safePriority: ComplaintPriority =
+      existingData.priority === 'HIGH' || existingData.priority === 'STANDARD'
+        ? existingData.priority
+        : 'MEDIUM';
+    const safeStatus: ComplaintStatus =
+      existingData.status === 'IN PROGRESS' || existingData.status === 'RESOLVED'
+        ? existingData.status
+        : 'PENDING';
+
+    batch.set(historyRef, {
+      historyId,
+      complaintId,
+      userId: targetUserId,
+      userName: String(existingData.userName || 'Citizen User').slice(0, 100) || 'Citizen User',
+      email: String(existingData.email || 'unknown@example.com').slice(0, 160) || 'unknown@example.com',
+      mobile: String(existingData.mobile || '').slice(0, 20),
+      poleNumber,
+      location,
+      category: safeCategory,
+      description: String(existingData.description || 'No description').slice(0, 1500) || 'No description',
+      priority: safePriority,
+      previousStatus: safeStatus,
+      deletionReason: cleanedReason,
+      deletedBy: adminEmail,
+      deletedAt: serverTimestamp(),
+    });
+
+    const deletedMarkerRef = doc(db, 'deletedComplaints', complaintId);
+    batch.set(deletedMarkerRef, {
+      complaintId,
+      status: 'DELETED',
+      deletedAt: serverTimestamp(),
+    });
 
     try {
-      await deleteDoc(docRef);
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }
@@ -1295,6 +1459,123 @@ export const api = {
       allSnap.docs.map((d) => mapFirestoreComplaint(d.id, d.data()))
     ).catch(() => {});
 
-    return { message: 'Complaint deleted.' };
+    const nowIso = new Date().toISOString();
+    return {
+      message: `Complaint ${complaintId} deleted and citizen notified.`,
+      notification: {
+        id: notificationId,
+        notificationId,
+        userId: targetUserId,
+        complaintId,
+        poleNumber,
+        location,
+        deletionStatus: 'DELETED',
+        deletionReason: cleanedReason,
+        message: safeMessage,
+        resubmitInstructions,
+        isRead: false,
+        createdAt: nowIso,
+      },
+      historyRecord: {
+        id: historyId,
+        historyId,
+        complaintId,
+        userId: targetUserId,
+        userName: String(existingData.userName || 'Citizen User'),
+        email: String(existingData.email || ''),
+        mobile: String(existingData.mobile || ''),
+        poleNumber,
+        location,
+        category: safeCategory,
+        description: String(existingData.description || ''),
+        priority: safePriority,
+        previousStatus: safeStatus,
+        deletionReason: cleanedReason,
+        deletedBy: adminEmail,
+        deletedAt: nowIso,
+      },
+    };
+  },
+
+  getMyNotifications: async (): Promise<{
+    notifications: NotificationRecord[];
+    unreadCount: number;
+  }> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      return { notifications: [], unreadCount: 0 };
+    }
+
+    const path = 'notifications';
+    let snap;
+    try {
+      snap = await getDocs(
+        query(collection(db, path), where('userId', '==', uid), limit(100))
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+
+    const notifications = snap.docs
+      .map((d) => mapFirestoreNotification(d.id, d.data()))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
+    return { notifications, unreadCount };
+  },
+
+  markNotificationRead: async (notificationId: string): Promise<void> => {
+    const path = `notifications/${notificationId}`;
+    try {
+      await updateDoc(doc(db, 'notifications', notificationId), {
+        isRead: true,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  },
+
+  markAllNotificationsRead: async (notificationIds: string[]): Promise<void> => {
+    const ids = notificationIds.slice(0, 100);
+    if (ids.length === 0) return;
+
+    const batch = writeBatch(db);
+    for (const id of ids) {
+      batch.update(doc(db, 'notifications', id), { isRead: true });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'notifications');
+    }
+  },
+
+  getAdminDeletionHistory: async (search?: string): Promise<{
+    history: DeletionHistoryRecord[];
+  }> => {
+    const path = 'deletionHistory';
+    let snap;
+    try {
+      snap = await getDocs(
+        query(collection(db, path), orderBy('deletedAt', 'desc'), limit(200))
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+
+    let history = snap.docs.map((d) => mapFirestoreDeletionHistory(d.id, d.data()));
+    if (search && search.trim()) {
+      const term = search.trim().toUpperCase();
+      history = history.filter(
+        (h) =>
+          h.complaintId.toUpperCase().includes(term) ||
+          h.poleNumber.toUpperCase().includes(term) ||
+          h.location.toUpperCase().includes(term) ||
+          h.userName.toUpperCase().includes(term) ||
+          h.deletionReason.toUpperCase().includes(term)
+      );
+    }
+
+    return { history };
   },
 };
