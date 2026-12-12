@@ -1,4 +1,4 @@
-import { Box, Home, PlusCircle, Search, Shield, User } from 'lucide-react';
+import { Home, PlusCircle, Search, Shield, Smartphone, User } from 'lucide-react';
 import type { AuthUser } from '../shared/types';
 import type { AppRoute } from './Navbar';
 
@@ -22,8 +22,7 @@ export function MobileBottomNav({ currentRoute, user, onNavigate }: MobileBottom
     icon: typeof Home;
     activeMatch: AppRoute[];
   }> = [
-    { label: 'Home', route: 'home', icon: Home, activeMatch: ['home', 'about'] },
-    { label: '3D', route: '3d-view', icon: Box, activeMatch: ['3d-view'] },
+    { label: 'Home', route: 'home', icon: Home, activeMatch: ['home', 'about', '3d-view'] },
     {
       label: 'Report',
       route: 'register-complaint',
@@ -35,6 +34,12 @@ export function MobileBottomNav({ currentRoute, user, onNavigate }: MobileBottom
       route: 'track-complaint',
       icon: Search,
       activeMatch: ['track-complaint'],
+    },
+    {
+      label: 'App',
+      route: 'mobile-app',
+      icon: Smartphone,
+      activeMatch: ['mobile-app'],
     },
     {
       label: user?.role === 'admin' ? 'Admin' : user ? 'Account' : 'Sign In',

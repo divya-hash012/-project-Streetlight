@@ -10,7 +10,9 @@ import { auth } from './lib/firebase';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AuthPage } from './pages/AuthPage';
+import { HelpPage } from './pages/HelpPage';
 import { HomePage } from './pages/HomePage';
+import { MobileAppPage } from './pages/MobileAppPage';
 import { RegisterComplaintPage } from './pages/RegisterComplaintPage';
 import { TrackComplaintPage } from './pages/TrackComplaintPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
@@ -256,6 +258,10 @@ export default function App() {
             }
           />
         )}
+
+        {route === 'mobile-app' && <MobileAppPage user={user} onNavigate={navigate} />}
+
+        {route === 'help' && <HelpPage user={user} onNavigate={navigate} />}
 
         {route === 'admin-login' && (
           <AdminLoginPage

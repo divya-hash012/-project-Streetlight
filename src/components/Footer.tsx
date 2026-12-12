@@ -85,6 +85,24 @@ export function Footer({ onNavigate }: FooterProps) {
               <li>
                 <button
                   type="button"
+                  onClick={() => onNavigate('mobile-app')}
+                  className="hover:text-violet-300 transition-colors cursor-pointer"
+                >
+                  Mobile Application (PWA)
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('help')}
+                  className="hover:text-violet-300 transition-colors cursor-pointer"
+                >
+                  Help &amp; User Guide
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => onNavigate('admin-login')}
                   className="hover:text-violet-300 transition-colors cursor-pointer"
                 >

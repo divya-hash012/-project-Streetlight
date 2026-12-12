@@ -1,4 +1,4 @@
-import { Menu, X } from 'lucide-react';
+import { HelpCircle, Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AuthUser } from '../shared/types';
 import { BrandLogo } from './BrandLogo';
@@ -8,6 +8,8 @@ export type AppRoute =
   | 'home'
   | '3d-view'
   | 'about'
+  | 'mobile-app'
+  | 'help'
   | 'register-complaint'
   | 'track-complaint'
   | 'login'
@@ -37,14 +39,18 @@ export function Navbar({ currentRoute, user, onNavigate, onLogout }: NavbarProps
           { label: 'Home', route: 'home' },
           { label: '3D View', route: '3d-view' },
           { label: 'About', route: 'about' },
+          { label: 'Mobile App', route: 'mobile-app' },
+          { label: 'Help', route: 'help' },
           { label: 'Admin Console', route: 'admin-dashboard' },
         ]
       : [
           { label: 'Home', route: 'home' },
           { label: '3D View', route: '3d-view' },
           { label: 'About', route: 'about' },
-          { label: 'Register Complaint', route: 'register-complaint' },
+          { label: 'Report Fault', route: 'register-complaint' },
           { label: 'Track Complaint', route: 'track-complaint' },
+          { label: 'Mobile App', route: 'mobile-app' },
+          { label: 'Help', route: 'help' },
           ...(user
             ? [{ label: 'Dashboard', route: 'dashboard' as AppRoute }]
             : [{ label: 'Admin Login', route: 'admin-login' as AppRoute }]),
@@ -52,12 +58,12 @@ export function Navbar({ currentRoute, user, onNavigate, onLogout }: NavbarProps
 
   return (
     <header className="sticky top-0 z-40 bg-indigo-950/95 backdrop-blur-md border-b border-indigo-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 rounded-md"
+          className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 rounded-md shrink-0"
         >
           <BrandLogo variant="light" />
         </button>
@@ -65,7 +71,7 @@ export function Navbar({ currentRoute, user, onNavigate, onLogout }: NavbarProps
         {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
           aria-label="Primary"
-          className="hidden lg:flex items-center gap-6 text-sm font-medium text-blue-100"
+          className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[13px] xl:text-sm font-medium text-blue-100"
         >
           {navItems.map((item) => {
             const isActive = currentRoute === item.route;
@@ -108,16 +114,30 @@ export function Navbar({ currentRoute, user, onNavigate, onLogout }: NavbarProps
           )}
         </div>
 
-        {/* Mobile Menu Toggle */}
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="lg:hidden p-2 rounded-lg text-blue-100 hover:text-white hover:bg-indigo-900 transition-colors"
-          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          aria-expanded={mobileOpen}
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        {/* Mobile Help & Menu Toggle */}
+        <div className="lg:hidden flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => handleNav('help')}
+            className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg transition-colors ${
+              currentRoute === 'help'
+                ? 'text-violet-300 bg-indigo-900'
+                : 'text-blue-100 hover:text-white hover:bg-indigo-900'
+            }`}
+            aria-label="Help Center"
+          >
+            <HelpCircle className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-blue-100 hover:text-white hover:bg-indigo-900 transition-colors"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileOpen}
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Navigation Drawer */}
