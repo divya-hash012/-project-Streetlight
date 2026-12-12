@@ -5,10 +5,74 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 type CameraPreset = 'overview' | 'aerial';
+export type StreetlightStateMode =
+  | 'working'
+  | 'not-working'
+  | 'flickering'
+  | 'damaged'
+  | 'other';
 
 const POLE_COUNT = 4;
 
+const STATE_OPTIONS: Array<{
+  id: StreetlightStateMode;
+  label: string;
+  swatchClass: string;
+  description: string;
+}> = [
+  {
+    id: 'working',
+    label: 'Working',
+    swatchClass: 'bg-emerald-500',
+    description: 'Steady LED light, full ground illumination, and green operational beacon.',
+  },
+  {
+    id: 'not-working',
+    label: 'Not Working',
+    swatchClass: 'bg-red-500',
+    description: 'Lamp off with zero street illumination and red fault alert beacon.',
+  },
+  {
+    id: 'flickering',
+    label: 'Flickering',
+    swatchClass: 'bg-amber-500',
+    description: 'Unstable power driver causing rapid light flicker and amber warning beacon.',
+  },
+  {
+    id: 'damaged',
+    label: 'Damaged',
+    swatchClass: 'bg-orange-500',
+    description: 'Bent or leaning streetlight pole with impact hazard and orange alert beacon.',
+  },
+  {
+    id: 'other',
+    label: 'Other',
+    swatchClass: 'bg-violet-500',
+    description: 'Electrical wiring, timer, or sensor malfunction with dim violet status light.',
+  },
+];
+
+const COLOR_DIFFUSER_ON = new THREE.Color(0xf8fafc);
+const COLOR_DIFFUSER_OFF = new THREE.Color(0x334155);
+const COLOR_EMISSIVE_WORKING = new THREE.Color(0xfff7ed);
+const COLOR_EMISSIVE_OFF = new THREE.Color(0x000000);
+const COLOR_EMISSIVE_FLICKER = new THREE.Color(0xfef3c7);
+const COLOR_EMISSIVE_DAMAGED = new THREE.Color(0xf97316);
+const COLOR_EMISSIVE_OTHER = new THREE.Color(0xc084fc);
+
+const COLOR_BEACON_GREEN = new THREE.Color(0x22c55e);
+const COLOR_BEACON_RED = new THREE.Color(0xef4444);
+const COLOR_BEACON_AMBER = new THREE.Color(0xf59e0b);
+const COLOR_BEACON_ORANGE = new THREE.Color(0xf97316);
+const COLOR_BEACON_VIOLET = new THREE.Color(0xa855f7);
+
+const COLOR_BEAM_WORKING = new THREE.Color(0xe0f2fe);
+const COLOR_BEAM_FLICKER = new THREE.Color(0xfde68a);
+const COLOR_BEAM_DAMAGED = new THREE.Color(0xfdba74);
+const COLOR_BEAM_OTHER = new THREE.Color(0xd8b4fe);
+
 interface PoleAnimEntry {
+  poleGroup: THREE.Group;
   position: THREE.Vector3;
   armDir: number;
   diffuserMat: THREE.MeshStandardMaterial;
@@ -122,8 +186,15 @@ export function Streetlight3DViewer() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [activeState, setActiveState] = useState<StreetlightStateMode>('working');
 
+  const statusModeRef = useRef<StreetlightStateMode>('working');
   const poleEntriesRef = useRef<PoleAnimEntry[]>([]);
+
+  const handleSelectState = useCallback((mode: StreetlightStateMode) => {
+    statusModeRef.current = mode;
+    setActiveState(mode);
+  }, []);
 
   const cameraGoalRef = useRef<{
     active: boolean;
@@ -495,6 +566,7 @@ export function Streetlight3DViewer() {
 
       polesContainer.add(poleGroup);
       entries.push({
+        poleGroup,
         position: new THREE.Vector3(poleX, 0.14, poleZ),
         armDir,
         diffuserMat,
@@ -656,6 +728,86 @@ export function Streetlight3DViewer() {
         }
       }
 
+      const mode = statusModeRef.current;
+      const elapsedSec = now * 0.001;
+
+      for (let idx = 0; idx < entries.length; idx += 1) {
+        const entry = entries[idx];
+        const targetTilt =
+          mode === 'damaged' ? (idx % 2 === 0 ? 0.13 : -0.15) : 0;
+        entry.poleGroup.rotation.z = THREE.MathUtils.damp(
+          entry.poleGroup.rotation.z,
+          targetTilt,
+          5.5,
+          dt
+        );
+
+        if (mode === 'working') {
+          entry.diffuserMat.color.copy(COLOR_DIFFUSER_ON);
+          entry.diffuserMat.emissive.copy(COLOR_EMISSIVE_WORKING);
+          entry.diffuserMat.emissiveIntensity = 3.5;
+          entry.beaconMat.color.copy(COLOR_BEACON_GREEN);
+          entry.beaconMat.emissive.copy(COLOR_BEACON_GREEN);
+          entry.beaconMat.emissiveIntensity = 1.6;
+          entry.beamMat.color.copy(COLOR_BEAM_WORKING);
+          entry.beamMat.opacity = 0.28;
+          entry.poolMat.color.copy(COLOR_BEAM_WORKING);
+          entry.poolMat.opacity = 0.72;
+        } else if (mode === 'not-working') {
+          entry.diffuserMat.color.copy(COLOR_DIFFUSER_OFF);
+          entry.diffuserMat.emissive.copy(COLOR_EMISSIVE_OFF);
+          entry.diffuserMat.emissiveIntensity = 0;
+          entry.beaconMat.color.copy(COLOR_BEACON_RED);
+          entry.beaconMat.emissive.copy(COLOR_BEACON_RED);
+          entry.beaconMat.emissiveIntensity = 1.9;
+          entry.beamMat.opacity = 0;
+          entry.poolMat.opacity = 0;
+        } else if (mode === 'flickering') {
+          const phase = idx * 1.37;
+          const wave =
+            Math.sin(elapsedSec * 19 + phase) * 0.5 +
+            Math.sin(elapsedSec * 37 + phase * 1.7) * 0.5;
+          const dropout = Math.sin(elapsedSec * 7.5 + idx * 2.1) < -0.25 ? 0.08 : 1;
+          const level = Math.max(0.06, (0.55 + 0.45 * wave) * dropout);
+
+          entry.diffuserMat.color.copy(COLOR_DIFFUSER_ON);
+          entry.diffuserMat.emissive.copy(COLOR_EMISSIVE_FLICKER);
+          entry.diffuserMat.emissiveIntensity = level * 3.1;
+          entry.beaconMat.color.copy(COLOR_BEACON_AMBER);
+          entry.beaconMat.emissive.copy(COLOR_BEACON_AMBER);
+          entry.beaconMat.emissiveIntensity = 1.1 + level * 0.9;
+          entry.beamMat.color.copy(COLOR_BEAM_FLICKER);
+          entry.beamMat.opacity = level * 0.26;
+          entry.poolMat.color.copy(COLOR_BEAM_FLICKER);
+          entry.poolMat.opacity = level * 0.65;
+        } else if (mode === 'damaged') {
+          const spark = Math.sin(elapsedSec * 11 + idx * 1.9) > 0.85 ? 0.75 : 0.08;
+          const beaconWave = 0.5 + 0.5 * Math.sin(elapsedSec * 4.5 + idx * 1.1);
+          entry.diffuserMat.color.copy(COLOR_DIFFUSER_OFF);
+          entry.diffuserMat.emissive.copy(COLOR_EMISSIVE_DAMAGED);
+          entry.diffuserMat.emissiveIntensity = spark;
+          entry.beaconMat.color.copy(COLOR_BEACON_ORANGE);
+          entry.beaconMat.emissive.copy(COLOR_BEACON_ORANGE);
+          entry.beaconMat.emissiveIntensity = 1.3 + beaconWave * 1.1;
+          entry.beamMat.color.copy(COLOR_BEAM_DAMAGED);
+          entry.beamMat.opacity = spark > 0.5 ? 0.06 : 0;
+          entry.poolMat.color.copy(COLOR_BEAM_DAMAGED);
+          entry.poolMat.opacity = spark > 0.5 ? 0.14 : 0;
+        } else {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 3.2 + idx * 0.9);
+          entry.diffuserMat.color.copy(COLOR_DIFFUSER_OFF);
+          entry.diffuserMat.emissive.copy(COLOR_EMISSIVE_OTHER);
+          entry.diffuserMat.emissiveIntensity = 0.45 + pulse * 0.65;
+          entry.beaconMat.color.copy(COLOR_BEACON_VIOLET);
+          entry.beaconMat.emissive.copy(COLOR_BEACON_VIOLET);
+          entry.beaconMat.emissiveIntensity = 1.2 + pulse * 1.1;
+          entry.beamMat.color.copy(COLOR_BEAM_OTHER);
+          entry.beamMat.opacity = 0.06 + pulse * 0.07;
+          entry.poolMat.color.copy(COLOR_BEAM_OTHER);
+          entry.poolMat.opacity = 0.16 + pulse * 0.16;
+        }
+      }
+
       controls.update();
       renderer.render(scene, camera);
 
@@ -731,52 +883,91 @@ export function Streetlight3DViewer() {
     };
   }, [focusOnPole]);
 
+  const currentOption =
+    STATE_OPTIONS.find((opt) => opt.id === activeState) ?? STATE_OPTIONS[0];
+
   return (
-    <div className="relative w-full h-[460px] sm:h-[540px] rounded-2xl overflow-hidden border border-indigo-900 bg-[#0b1128] select-none">
-      <div
-        ref={mountRef}
-        className="w-full h-full cursor-grab active:cursor-grabbing"
-        aria-label="Interactive 3D Streetlights"
-      />
+    <div className="space-y-3">
+      <div className="relative w-full h-[460px] sm:h-[540px] rounded-2xl overflow-hidden border border-indigo-900 bg-[#0b1128] select-none">
+        <div
+          ref={mountRef}
+          className="w-full h-full cursor-grab active:cursor-grabbing"
+          aria-label="Interactive 3D Streetlights"
+        />
 
-      {(webglError || contextLost) && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0b1128] text-white">
-          <Lightbulb className="h-10 w-10 text-violet-400 mb-3" />
-          <p className="text-base font-semibold">
-            {contextLost ? '3D Graphics Context Interrupted' : '3D Preview Unavailable'}
-          </p>
-          <p className="text-sm text-blue-200 max-w-md mt-1">
-            {webglError ||
-              'Your browser paused the 3D WebGL context. Reload the page to restore interactive rendering.'}
-          </p>
+        {(webglError || contextLost) && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0b1128] text-white">
+            <Lightbulb className="h-10 w-10 text-violet-400 mb-3" />
+            <p className="text-base font-semibold">
+              {contextLost ? '3D Graphics Context Interrupted' : '3D Preview Unavailable'}
+            </p>
+            <p className="text-sm text-blue-200 max-w-md mt-1">
+              {webglError ||
+                'Your browser paused the 3D WebGL context. Reload the page to restore interactive rendering.'}
+            </p>
+          </div>
+        )}
+
+        {/* Bottom Canvas Controls */}
+        <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="pointer-events-auto bg-indigo-950/92 border border-indigo-800/80 rounded-xl px-3 py-1.5 text-xs text-blue-200">
+            Drag to orbit · Scroll to zoom · Click a streetlight to focus
+          </div>
+
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-indigo-950/92 border border-indigo-800/80 rounded-xl p-1.5">
+            <button
+              type="button"
+              onClick={() => applyCameraPreset('overview')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-900/70 text-blue-100 hover:bg-indigo-800 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-violet-300" />
+              <span>Reset View</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => applyCameraPreset('aerial')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-900/70 text-blue-100 hover:bg-indigo-800 cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5 text-sky-300" />
+              <span>Top View</span>
+            </button>
+          </div>
         </div>
-      )}
+      </div>
 
-      {/* Bottom Canvas Controls */}
-      <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto bg-indigo-950/92 border border-indigo-800/80 rounded-xl px-3 py-1.5 text-xs text-blue-200">
-          Drag to orbit · Scroll to zoom · Click a streetlight to focus
+      {/* Small-Letter Interactive Fault State Bar Under 3D Picture */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-1 pt-0.5">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Streetlight condition preview"
+        >
+          {STATE_OPTIONS.map((option) => {
+            const isSelected = activeState === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleSelectState(option.id)}
+                aria-pressed={isSelected}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-indigo-950 text-white border-indigo-950 shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-sm ${option.swatchClass}`} aria-hidden="true" />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-indigo-950/92 border border-indigo-800/80 rounded-xl p-1.5">
-          <button
-            type="button"
-            onClick={() => applyCameraPreset('overview')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-900/70 text-blue-100 hover:bg-indigo-800 cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-violet-300" />
-            <span>Reset View</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => applyCameraPreset('aerial')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-900/70 text-blue-100 hover:bg-indigo-800 cursor-pointer"
-          >
-            <Camera className="h-3.5 w-3.5 text-sky-300" />
-            <span>Top View</span>
-          </button>
-        </div>
+        <p className="text-xs text-slate-600">
+          <span className="font-semibold text-slate-900">{currentOption.label}:</span>{' '}
+          {currentOption.description}
+        </p>
       </div>
     </div>
   );
